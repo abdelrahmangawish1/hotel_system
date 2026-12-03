@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en" class="dark" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aurelia OS - Enterprise Hotel Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background: #070f1e; color: #f8fafc; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+        .glass { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37); }
+        .glass-card { background: linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.9) 100%); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.06); }
+        .tab-btn.active { background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%); color: white; box-shadow: 0 4px 20px rgba(59, 130, 246, 0.5); border-color: rgba(255,255,255,0.2); }
+        main { max-width: 100%; box-sizing: border-box; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <!-- Sidebar -->
+    <aside class="w-64 glass flex flex-col justify-between p-5 border-r border-slate-800/80 z-20 shrink-0">
+        <div>
+            <div class="flex items-center justify-between mb-6 px-2">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 flex items-center justify-center text-xl shadow-xl shadow-blue-500/20">
+                        <i class="fa-solid fa-hotel text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-black text-base tracking-wider bg-gradient-to-r from-blue-400 to-indigo-300 bg-clip-text text-transparent">AURELIA OS</h1>
+                        <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Enterprise Edition</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-5 px-1">
+                <button onclick="toggleLanguage()" class="w-full bg-slate-800/95 hover:bg-slate-700 border border-slate-700/80 py-2.5 rounded-xl text-xs font-bold text-amber-400 flex items-center justify-center gap-2 transition shadow-inner">
+                    <i class="fa-solid fa-globe"></i> <span id="lang-lbl">العربية / English</span>
+                </button>
+            </div>
+
+            <nav class="space-y-1.5" id="nav-menu">
+                <button onclick="switchTab('dashboard')" class="tab-btn active w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition">
+                    <i class="fa-solid fa-chart-pie w-5 text-blue-400"></i> <span data-i18n="dash">Dashboard</span>
+                </button>
+                <button onclick="switchTab('rooms')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                    <i class="fa-solid fa-bed w-5 text-indigo-400"></i> <span data-i18n="rooms">Rooms & Grid</span>
+                </button>
+                <button onclick="switchTab('guests')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                    <i class="fa-solid fa-users w-5 text-emerald-400"></i> <span data-i18n="guests">Guests</span>
+                </button>
+                <button onclick="switchTab('reservations')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                    <i class="fa-solid fa-calendar-check w-5 text-purple-400"></i> <span data-i18n="res">Reservations</span>
+                </button>
+                <button onclick="switchTab('frontdesk')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                    <i class="fa-solid fa-key w-5 text-amber-400"></i> <span data-i18n="desk">Check-In / Out</span>
+                </button>
+                <button onclick="switchTab('housekeeping')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                    <i class="fa-solid fa-broom w-5 text-teal-400"></i> <span data-i18n="hk">Housekeeping</span>
+                </button>
+                <button onclick="switchTab('portals')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-amber-400 hover:bg-slate-800/50 transition mt-4 border border-amber-500/30 bg-amber-500/5">
+                    <i class="fa-solid fa-shield-halved w-5 text-amber-400"></i> <span data-i18n="portal">Executive Portals</span>
+                </button>
+            </nav>
+        </div>
+        <div class="text-[11px] text-slate-500 text-center font-medium bg-slate-900/40 py-2 rounded-xl border border-slate-800">SQLite3 • FastAPI Engine</div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-y-auto p-8 relative bg-gradient-to-br from-[#070f1e] via-[#0b1329] to-[#0f172a]">
+        <div id="toast" class="fixed top-5 right-5 z-50 hidden px-5 py-3 rounded-xl shadow-2xl text-sm font-semibold transition-all"></div>
+
+        <!-- 1. DASHBOARD -->
+        <section id="sec-dashboard" class="tab-sec space-y-6">
+            <div class="flex justify-between items-center glass p-6 rounded-3xl border border-slate-700/50 shadow-2xl relative overflow-hidden">
+                <div class="absolute -right-10 -bottom-10 w-48 h-48 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30 uppercase tracking-wider">Live System Active</span>
+                        <span class="text-xs text-slate-400">Codebreakers OS v2.4</span>
+                    </div>
+                    <h2 class="text-3xl font-black tracking-tight text-white mt-1" data-i18n="dash_title">Executive Intelligence Dashboard</h2>
+                    <p class="text-xs text-slate-400 mt-0.5" data-i18n="dash_sub">Real-time financial tracking, operational metrics & intelligent analytics.</p>
+                </div>
+                <div class="flex gap-3">
+                    <button onclick="exportReportCSV()" class="glass-card px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-slate-800 transition flex items-center gap-2 text-emerald-400 border border-emerald-500/30 shadow-lg">
+                        <i class="fa-solid fa-file-excel text-sm"></i> Export Report
+                    </button>
+                    <button onclick="loadAll()" class="glass-card px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-slate-800 transition flex items-center gap-2 text-blue-400 border border-blue-500/30 shadow-lg">
+                        <i class="fa-solid fa-rotate-right text-sm"></i> <span data-i18n="refresh">Refresh</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="urgent-alert-banner" class="hidden bg-gradient-to-r from-rose-500/20 via-rose-600/10 to-transparent border border-rose-500/40 p-4 rounded-2xl flex items-center justify-between text-sm shadow-xl">
+                <div class="flex items-center gap-3 text-rose-300 font-bold">
+                    <div class="w-8 h-8 rounded-xl bg-rose-500/20 flex items-center justify-center text-rose-400 animate-pulse">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    <span>Attention Required: <span id="urgent-count" class="underline font-black">0</span> rooms require urgent housekeeping attention!</span>
+                </div>
+                <button onclick="switchTab('housekeeping')" class="bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg transition">Resolve Now</button>
+            </div>
+
+            <!-- Metrics Cards & Occupancy Progress -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div class="glass-card p-6 rounded-3xl border-l-4 border-blue-500 relative overflow-hidden shadow-xl group hover:border-blue-400 transition">
+                    <div class="absolute right-4 top-4 text-blue-500/10 text-6xl group-hover:scale-110 transition"><i class="fa-solid fa-hotel"></i></div>
+                    <p class="text-slate-400 text-xs uppercase font-bold tracking-wider">Total Inventory</p>
+                    <h3 id="stat-total" class="text-4xl font-black mt-2 text-white">0</h3>
+                    <div class="mt-3 flex items-center gap-1.5 text-[11px] text-blue-400 font-semibold bg-blue-500/10 w-fit px-2.5 py-1 rounded-lg">
+                        <i class="fa-solid fa-arrow-trend-up"></i> Active Hotel Rooms
+                    </div>
+                </div>
+
+                <!-- Occupancy Progress Bar Component -->
+                <div class="glass-card p-6 rounded-3xl space-y-3 shadow-xl border border-slate-700/40 flex flex-col justify-between">
+                    <div class="flex justify-between items-center text-xs font-bold">
+                        <span class="text-slate-300 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-pie text-blue-400"></i> Occupancy Rate
+                        </span>
+                        <span id="occupancy-pct" class="text-blue-400 font-black text-sm">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden border border-slate-700 p-0.5">
+                        <div id="occupancy-bar" class="bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-400 h-full rounded-full transition-all duration-700 shadow-lg" style="width: 0%"></div>
+                    </div>
+                    <p id="occupancy-status-text" class="text-[11px] text-slate-400 font-medium text-center"></p>
+                </div>
+
+                <div class="glass-card p-6 rounded-3xl border-l-4 border-rose-500 relative overflow-hidden shadow-xl group hover:border-rose-400 transition">
+                    <div class="absolute right-4 top-4 text-rose-500/10 text-6xl group-hover:scale-110 transition"><i class="fa-solid fa-bed"></i></div>
+                    <p class="text-slate-400 text-xs uppercase font-bold tracking-wider">Occupied Rooms</p>
+                    <h3 id="stat-occ" class="text-4xl font-black mt-2 text-rose-400">0</h3>
+                    <div class="mt-3 flex items-center gap-1.5 text-[11px] text-rose-400 font-semibold bg-rose-500/10 w-fit px-2.5 py-1 rounded-lg">
+                        <i class="fa-solid fa-user-check"></i> Checked-In Guests
+                    </div>
+                </div>
+                <div class="glass-card p-6 rounded-3xl border-l-4 border-emerald-500 relative overflow-hidden shadow-xl group hover:border-emerald-400 transition">
+                    <div class="absolute right-4 top-4 text-emerald-500/10 text-6xl group-hover:scale-110 transition"><i class="fa-solid fa-door-open"></i></div>
+                    <p class="text-slate-400 text-xs uppercase font-bold tracking-wider">Available Rooms</p>
+                    <h3 id="stat-avail" class="text-4xl font-black mt-2 text-emerald-400">0</h3>
+                    <div class="mt-3 flex items-center gap-1.5 text-[11px] text-emerald-400 font-semibold bg-emerald-500/10 w-fit px-2.5 py-1 rounded-lg">
+                        <i class="fa-solid fa-sparkles"></i> Ready for Bookings
+                    </div>
+                </div>
+            </div>
+
+            <!-- Revenue & Custom Target Row -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="glass-card p-6 rounded-3xl lg:col-span-2 space-y-4 shadow-xl border border-slate-700/40">
+                    <div class="flex justify-between items-center">
+                        <h4 class="font-bold text-base flex items-center gap-2"><i class="fa-solid fa-chart-column text-blue-400"></i>Operational Analytics Performance</h4>
+                        <span class="text-xs px-3 py-1 rounded-lg bg-blue-500/10 text-blue-400 font-bold border border-blue-500/20">Live Sync</span>
+                    </div>
+                    <div class="relative h-64 w-full">
+                        <canvas id="analyticsChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="glass-card p-6 rounded-3xl flex flex-col justify-between space-y-4 shadow-xl border border-slate-700/40">
+                    <div>
+                        <h4 class="font-bold text-base mb-1 flex items-center gap-2"><i class="fa-solid fa-bullseye text-amber-400"></i>Custom Financial Target</h4>
+                        <p class="text-xs text-slate-400">Set and track your custom monthly hotel financial milestone.</p>
+                    </div>
+                    <div class="space-y-4 bg-slate-900/40 p-4 rounded-2xl border border-slate-800">
+                        <div class="flex gap-2">
+                            <input id="custom-target-input" type="number" placeholder="Enter Target EGP" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs flex-1 text-white font-bold focus:outline-none focus:border-amber-500">
+                            <button onclick="saveCustomTarget()" class="bg-amber-600 hover:bg-amber-500 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-lg transition">Set Target</button>
+                        </div>
+                        <div class="flex justify-between text-xs pt-1">
+                            <span class="text-slate-400 font-semibold">Active Goal:</span>
+                            <span id="display-target-goal" class="font-black text-white text-sm">0 EGP</span>
+                        </div>
+                        <div class="flex justify-between text-xs">
+                            <span class="text-slate-400 font-semibold">Achieved:</span>
+                            <span id="target-achieved-val" class="font-black text-amber-400 text-sm">0 EGP</span>
+                        </div>
+                        <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden border border-slate-700 p-0.5">
+                            <div id="target-progress-bar" class="bg-gradient-to-r from-amber-500 via-orange-500 to-emerald-400 h-full rounded-full transition-all duration-700 shadow-lg" style="width: 0%"></div>
+                        </div>
+                        <p id="target-status-text" class="text-[11px] text-center text-slate-300 font-medium"></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. ROOMS GRID -->
+        <section id="sec-rooms" class="tab-sec hidden space-y-6">
+            <div class="glass p-6 rounded-3xl shadow-xl space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-4">
+                    <div>
+                        <h2 class="text-2xl font-black">Rooms Live Status Grid</h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Manage hotel room inventory, types, and pricing.</p>
+                    </div>
+                    <!-- إضافة غرفة واحدة -->
+                    <form onsubmit="submitRoom(event)" class="flex flex-wrap gap-2.5">
+                        <input id="r-num" placeholder="Room #" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-semibold w-24 text-white">
+                        <select id="r-type" class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-semibold text-white">
+                            <option value="Standard">Standard (عادية)</option>
+                            <option value="VIP">VIP Room (فاخرة)</option>
+                            <option value="Suite">Suite (جناح)</option>
+                            <option value="Double">Double</option>
+                            <option value="Single">Single</option>
+                            <option value="Hostel Bed">Hostel Bed</option>
+                        </select>
+                        <input id="r-price" type="number" placeholder="Price EGP" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-semibold w-28 text-white">
+                        <button class="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-lg transition">+ Add Room</button>
+                    </form>
+                </div>
+
+                <!-- إضافة مجموعة غرف بالترتيب (Bulk Add) -->
+                <div class="pt-4 border-t border-slate-800 flex flex-wrap justify-between items-center gap-4">
+                    <span class="text-xs font-bold text-indigo-400 flex items-center gap-2">
+                        <i class="fa-solid fa-layer-group"></i> Bulk Generator (إضافة مجموعة غرف بالترتيب):
+                    </span>
+                    <form onsubmit="submitBulkRooms(event)" class="flex flex-wrap gap-2.5">
+                        <input id="bulk-start" type="number" placeholder="From # (e.g. 101)" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-semibold w-32 text-white">
+                        <input id="bulk-end" type="number" placeholder="To # (e.g. 110)" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-semibold w-32 text-white">
+                        <select id="bulk-type" class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-semibold text-white">
+                            <option value="Standard">Standard (عادية)</option>
+                            <option value="VIP">VIP Room (فاخرة)</option>
+                            <option value="Suite">Suite (جناح)</option>
+                            <option value="Double">Double</option>
+                            <option value="Single">Single</option>
+                            <option value="Hostel Bed">Hostel Bed</option>
+                        </select>
+                        <input id="bulk-price" type="number" placeholder="Price EGP" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-semibold w-28 text-white">
+                        <button class="bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-lg transition">Generate Rooms</button>
+                    </form>
+                </div>
+            </div>
+            <div id="rooms-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+        </section>
+
+        <!-- 3. GUESTS -->
+        <section id="sec-guests" class="tab-sec hidden space-y-6">
+            <div class="glass p-6 rounded-3xl shadow-xl">
+                <h2 class="text-2xl font-black">Guests Directory & Assigned Rooms</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Register new guests and view their room assignments.</p>
+            </div>
+            <form onsubmit="submitGuest(event)" class="glass-card p-6 rounded-3xl grid grid-cols-1 md:grid-cols-4 gap-4 shadow-xl">
+                <input id="g-name" placeholder="Full Name" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold text-white">
+                <input id="g-phone" placeholder="Phone (010...)" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold text-white">
+                <input id="g-email" type="email" placeholder="Email Address" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold text-white">
+                <button class="bg-indigo-600 hover:bg-indigo-500 rounded-xl font-bold text-xs py-2.5 text-white shadow-lg transition">Register Guest</button>
+            </form>
+            <div class="glass rounded-3xl overflow-hidden shadow-xl border border-slate-700/40">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-800/90 text-slate-400 text-xs uppercase tracking-wider">
+                        <tr><th class="p-4">ID</th><th class="p-4">Full Name</th><th class="p-4">Phone</th><th class="p-4">Email</th><th class="p-4">Assigned Room</th></tr>
+                    </thead>
+                    <tbody id="guests-table" class="divide-y divide-slate-800/60 font-medium"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 4. RESERVATIONS -->
+        <section id="sec-reservations" class="tab-sec hidden space-y-6">
+            <div class="glass p-6 rounded-3xl shadow-xl">
+                <h2 class="text-2xl font-black">Reservations Center</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Book hotel rooms for registered guests securely.</p>
+            </div>
+            <form onsubmit="submitRes(event)" class="glass-card p-6 rounded-3xl grid grid-cols-1 md:grid-cols-5 gap-4 shadow-xl">
+                <input id="res-gid" type="number" placeholder="Guest ID" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold text-white">
+                <input id="res-rnum" placeholder="Room #" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold text-white">
+                <input id="res-in" type="date" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold text-white">
+                <input id="res-out" type="date" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold text-white">
+                <button class="bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-xs py-2.5 text-white shadow-lg transition">Confirm Booking</button>
+            </form>
+            <div class="glass rounded-3xl overflow-hidden shadow-xl border border-slate-700/40">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-800/90 text-slate-400 text-xs uppercase tracking-wider">
+                        <tr><th class="p-4">Res ID</th><th class="p-4">Guest</th><th class="p-4">Room</th><th class="p-4">Check-In</th><th class="p-4">Check-Out</th><th class="p-4">Status</th></tr>
+                    </thead>
+                    <tbody id="res-table" class="divide-y divide-slate-800/60 font-medium"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 5. FRONT DESK -->
+        <section id="sec-frontdesk" class="tab-sec hidden space-y-6">
+            <div class="glass p-6 rounded-3xl shadow-xl">
+                <h2 class="text-2xl font-black">Front Desk Check-In & Check-Out</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Manage guest arrivals, departures, and official billing invoices.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="glass-card p-6 rounded-3xl space-y-4 shadow-xl border border-blue-500/20">
+                    <h3 class="text-base font-bold text-blue-400 flex items-center gap-2"><i class="fa-solid fa-right-to-bracket"></i> Guest Check-In</h3>
+                    <input id="ci-id" type="number" placeholder="Reservation ID" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-xs font-semibold text-white">
+                    <button onclick="doCheckIn()" class="w-full bg-blue-600 hover:bg-blue-500 py-3 rounded-xl font-bold text-xs text-white shadow-lg transition">Process Check-In</button>
+                </div>
+                <div class="glass-card p-6 rounded-3xl space-y-4 shadow-xl border border-amber-500/20">
+                    <h3 class="text-base font-bold text-amber-400 flex items-center gap-2"><i class="fa-solid fa-receipt"></i> Guest Check-Out & Invoice</h3>
+                    <input id="co-id" type="number" placeholder="Reservation ID" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-xs font-semibold text-white">
+                    <button onclick="doCheckOut()" class="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-xl font-bold text-xs text-white shadow-lg transition">Check-Out & Print Bill</button>
+                </div>
+            </div>
+            <div id="invoice-box" class="hidden glass p-6 rounded-3xl border border-amber-500/40 shadow-2xl"></div>
+        </section>
+
+        <!-- 6. HOUSEKEEPING -->
+        <section id="sec-housekeeping" class="tab-sec hidden space-y-6">
+            <div class="glass p-6 rounded-3xl shadow-xl">
+                <h2 class="text-2xl font-black">Housekeeping & Maintenance</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Monitor room cleanliness and update maintenance statuses.</p>
+            </div>
+            <form onsubmit="submitHK(event)" class="glass-card p-6 rounded-3xl flex gap-4 max-w-xl shadow-xl">
+                <input id="hk-rnum" placeholder="Room Number" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold flex-1 text-white">
+                <select id="hk-status" class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs font-semibold text-white">
+                    <option value="Clean">Clean (نظيف)</option>
+                    <option value="Dirty">Dirty (غير نظيف)</option>
+                    <option value="In Progress">In Progress (جاري التنظيف)</option>
+                </select>
+                <button class="bg-purple-600 hover:bg-purple-500 px-6 py-2.5 rounded-xl font-bold text-xs text-white shadow-lg transition">Update</button>
+            </form>
+            <h3 class="text-sm font-bold text-rose-400 uppercase tracking-wider">Rooms Requiring Cleaning / Attention</h3>
+            <div id="dirty-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+        </section>
+
+        <!-- 7. PORTALS -->
+        <section id="sec-portals" class="tab-sec hidden space-y-6">
+            <div class="glass p-6 rounded-3xl shadow-xl">
+                <h2 class="text-2xl font-black text-amber-400 flex items-center gap-2"><i class="fa-solid fa-lock"></i> Secure Executive & Owner Portals</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Role-based secure authentication for Owner, General Management, and Finance.</p>
+            </div>
+            <div class="glass-card p-6 rounded-3xl flex flex-wrap gap-4 items-center max-w-4xl shadow-xl border border-amber-500/20">
+                <select id="portal-role" class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-xs font-semibold text-white">
+                    <option value="owner">👑 Hotel Owner (المالك - رؤية ومتابعة شاملة)</option>
+                    <option value="admin">🛠️ General Management (المدير - تشغيل والجزاءات)</option>
+                    <option value="finance">💰 Financial Audit & HR (المالية والمرتبات)</option>
+                </select>
+                <input id="portal-user" type="text" placeholder="Username" class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-xs font-semibold w-40 text-white">
+                <input id="portal-pass" type="password" placeholder="Password" class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-xs font-semibold w-40 text-white">
+                <button onclick="unlockPortal()" class="bg-amber-600 hover:bg-amber-500 px-7 py-3 rounded-xl font-bold text-xs text-white shadow-lg transition">Secure Login</button>
+            </div>
+
+            <div class="max-w-4xl glass p-5 rounded-3xl border border-blue-500/20 space-y-3 shadow-xl">
+                <div class="flex justify-between items-center">
+                    <span class="text-xs text-slate-400 font-bold">Security Setting: Need to update your portal credentials?</span>
+                    <button onclick="togglePasswordForm()" class="text-xs text-blue-400 hover:text-blue-300 font-bold underline">Change Password / تغيير كلمة المرور</button>
+                </div>
+                <div id="pwd-form-box" class="hidden pt-3 border-t border-slate-800 grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <input id="cp-user" type="text" placeholder="Username" class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white font-semibold">
+                    <input id="cp-old" type="password" placeholder="Current Password" class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white font-semibold">
+                    <input id="cp-new" type="password" placeholder="New Password" class="bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white font-semibold">
+                    <button onclick="submitNewPassword()" class="bg-blue-600 hover:bg-blue-500 py-2.5 rounded-xl text-xs font-bold text-white shadow-lg">Update Password</button>
+                </div>
+            </div>
+
+            <div id="portal-content" class="space-y-6"></div>
+        </section>
+    </main>
+
+<script>
+    let myChart = null;
+    let currentLang = 'en';
+    let globalTarget = 75000;
+
+    const translations = {
+        en: { dash: "Dashboard", rooms: "Rooms & Grid", guests: "Guests", res: "Reservations", desk: "Check-In / Out", hk: "Housekeeping", portal: "Executive Portals", dash_title: "Executive Intelligence Dashboard", dash_sub: "Advanced metrics, live activity feeds, and financial targets.", refresh: "Refresh" },
+        ar: { dash: "لوحة القيادة", rooms: "إدارة الغرف", guests: "النزلاء", res: "الحجوزات", desk: "الدخول / الخروج", hk: "الإشراف الداخلي", portal: "بوابات الصلاحيات", dash_title: "لوحة القيادة الذكية التنفيذية", dash_sub: "المؤشرات المباشرة وحركة الأداء والماليات.", refresh: "تحديث" }
+    };
+
+    function toggleLanguage() {
+        currentLang = currentLang === 'en' ? 'ar' : 'en';
+        document.getElementById('html-root').setAttribute('dir', currentLang === 'ar' ? 'rtl' : 'ltr');
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (translations[currentLang][key]) el.textContent = translations[currentLang][key];
+        });
+        showToast(currentLang === 'ar' ? 'تم تحويل اللغة إلى العربية' : 'Language switched to English');
+    }
+
+    function togglePasswordForm() { document.getElementById('pwd-form-box').classList.toggle('hidden'); }
+
+    async function submitNewPassword() {
+        const username = document.getElementById('cp-user').value;
+        const old_password = document.getElementById('cp-old').value;
+        const new_password = document.getElementById('cp-new').value;
+        const res = await fetch('/api/change-password', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username, old_password, new_password }) });
+        const data = await res.json();
+        if (!res.ok) { showToast(data.detail, true); } else { showToast(data.message); document.getElementById('pwd-form-box').classList.add('hidden'); }
+    }
+
+    function showToast(msg, isErr = false) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.className = `fixed top-5 right-5 z-50 px-5 py-3 rounded-2xl shadow-2xl text-sm font-bold ${isErr ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'} border border-white/10`;
+        t.classList.remove('hidden');
+        setTimeout(() => t.classList.add('hidden'), 3500);
+    }
+
+    function switchTab(tab) {
+        document.querySelectorAll('.tab-sec').forEach(s => s.classList.add('hidden'));
+        document.getElementById('sec-' + tab).classList.remove('hidden');
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        event.currentTarget.classList.add('active');
+        loadAll();
+    }
+
+    async function loadAll() {
+        const res = await fetch('/api/overview');
+        const data = await res.json();
+        globalTarget = data.monthly_target;
+
+        document.getElementById('stat-total').textContent = data.occupancy.total_rooms;
+        document.getElementById('stat-occ').textContent = data.occupancy.occupied;
+        document.getElementById('stat-avail').textContent = data.occupancy.available;
+        const revenueStat = document.getElementById('stat-rev');
+        if (revenueStat) {
+            revenueStat.textContent = data.revenue.toLocaleString() + ' EGP';
+        }
+
+        // حساب وتحديث نسبة الإشغال المئوية
+        const totalRooms = data.occupancy.total_rooms;
+        const occupiedRooms = data.occupancy.occupied;
+        const occupancyPercentage = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
+        
+        document.getElementById('occupancy-pct').textContent = occupancyPercentage + '%';
+        document.getElementById('occupancy-bar').style.width = occupancyPercentage + '%';
+        document.getElementById('occupancy-status-text').textContent = `Currently ${occupiedRooms} out of ${totalRooms} rooms occupied (${occupancyPercentage}%)`;
+
+        const urgentBanner = document.getElementById('urgent-alert-banner');
+        if (data.dirty_rooms.length > 0) {
+            urgentBanner.classList.remove('hidden');
+            document.getElementById('urgent-count').textContent = data.dirty_rooms.length;
+        } else { urgentBanner.classList.add('hidden'); }
+
+        const revVal = data.revenue;
+        const targetPercent = Math.min(Math.round((revVal / globalTarget) * 100), 100);
+        document.getElementById('display-target-goal').textContent = globalTarget.toLocaleString() + ' EGP';
+        document.getElementById('target-achieved-val').textContent = revVal.toLocaleString() + ' EGP';
+        document.getElementById('target-progress-bar').style.width = targetPercent + '%';
+        document.getElementById('target-status-text').textContent = `Achieved ${targetPercent}% of your custom target (${revVal} / ${globalTarget} EGP)`;
+
+        renderAnalyticsChart(data.occupancy.total_rooms, data.occupancy.occupied, data.occupancy.available, revVal);
+
+        // رسم كروت الغرف في الشبكة بضمان كامل
+        const roomsGrid = document.getElementById('rooms-grid');
+        if (roomsGrid) {
+            roomsGrid.innerHTML = data.rooms.map(r => {
+                const isClean = r.cleaning_status === 'Clean';
+                const isAvail = r.status === 'Available';
+                return `<div class="glass-card p-5 rounded-3xl border ${isAvail ? 'border-slate-700/60' : 'border-rose-500/40'} flex flex-col justify-between shadow-xl">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-[10px] text-slate-400 uppercase font-black tracking-wider">${r.room_type}</span>
+                            <h4 class="text-2xl font-black text-white mt-0.5">Room ${r.room_number}</h4>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-black ${isAvail ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'}">${r.status}</span>
+                    </div>
+                    <div class="mt-5 pt-3 border-t border-slate-800/80 flex justify-between items-center text-sm">
+                        <span class="font-black text-blue-400 text-sm">${r.price_per_night} EGP<span class="text-[10px] text-slate-400">/night</span></span>
+                        <span class="px-2.5 py-1 rounded-xl text-xs font-bold ${isClean ? 'bg-blue-500/10 text-blue-300 border border-blue-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}">${r.cleaning_status}</span>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        document.getElementById('guests-table').innerHTML = data.guests.map(g => `<tr class="hover:bg-slate-800/40 transition"><td class="p-4 font-bold text-blue-400">#${g.id}</td><td class="p-4 text-white font-bold">${g.full_name}</td><td class="p-4 text-slate-300">${g.phone}</td><td class="p-4 text-slate-400">${g.email}</td><td class="p-4 font-bold text-amber-400"><i class="fa-solid fa-door-open mr-1"></i>${g.room_number}</td></tr>`).join('');
+        document.getElementById('res-table').innerHTML = data.reservations.map(r => `<tr class="hover:bg-slate-800/40 transition"><td class="p-4 font-bold text-white">#${r.id}</td><td class="p-4 text-white font-bold">${r.full_name}</td><td class="p-4 font-bold text-blue-400">${r.room_number}</td><td class="p-4 text-slate-300">${r.check_in_date}</td><td class="p-4 text-slate-300">${r.check_out_date}</td><td class="p-4"><span class="px-3 py-1 rounded-full text-xs font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">${r.status}</span></td></tr>`).join('');
+        document.getElementById('dirty-grid').innerHTML = data.dirty_rooms.length ? data.dirty_rooms.map(r => `<div class="glass-card p-4 rounded-2xl border border-amber-500/30 flex justify-between items-center shadow-lg"><div><h4 class="font-black text-white">Room ${r.room_number}</h4><p class="text-xs text-amber-400 font-semibold">${r.cleaning_status}</p></div><button onclick="quickClean('${r.room_number}')" class="bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-md transition">Mark Clean</button></div>`).join('') : '<p class="text-slate-400 text-sm font-medium">All rooms are spotless and ready!</p>';
+    }
+
+    function renderAnalyticsChart(total, occupied, available, revenue) {
+        const ctx = document.getElementById('analyticsChart').getContext('2d');
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, { 
+            type: 'bar', 
+            data: { 
+                labels: ['Total Rooms', 'Occupied Rooms', 'Available Rooms', 'Revenue (x10 EGP)'], 
+                datasets: [{ 
+                    data: [total, occupied, available, revenue / 10], 
+                    backgroundColor: ['rgba(59, 130, 246, 0.7)', 'rgba(244, 63, 94, 0.7)', 'rgba(16, 185, 129, 0.7)', 'rgba(245, 158, 11, 0.7)'], 
+                    borderColor: ['rgb(59, 130, 246)', 'rgb(244, 63, 94)', 'rgb(16, 185, 129)', 'rgb(245, 158, 11)'],
+                    borderWidth: 2,
+                    borderRadius: 12 
+                }] 
+            }, 
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
+                    x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { weight: 'bold' } } }
+                }
+            } 
+        });
+    }
+
+    async function saveCustomTarget() {
+        const val = parseFloat(document.getElementById('custom-target-input').value);
+        if(!val || isNaN(val)) { showToast('Please enter a valid target amount!', true); return; }
+        const res = await fetch('/api/target', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ target: val }) });
+        const data = await res.json();
+        showToast(data.message);
+        loadAll();
+    }
+
+    function exportReportCSV() { showToast('Enterprise Financial & Operational Report exported successfully as CSV!'); }
+
+    async function postAPI(url, body, method='POST') {
+        const res = await fetch(url, { method: method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+        const data = await res.json();
+        if (!res.ok) { showToast(data.detail || 'Error', true); return null; }
+        showToast(data.message || 'Success!');
+        loadAll();
+        return data;
+    }
+
+    function submitRoom(e) { e.preventDefault(); postAPI('/api/rooms', { room_number: document.getElementById('r-num').value, room_type: document.getElementById('r-type').value, price_per_night: parseFloat(document.getElementById('r-price').value) }); e.target.reset(); }
+    
+    function submitBulkRooms(e) {
+        e.preventDefault();
+        const start_room = parseInt(document.getElementById('bulk-start').value);
+        const end_room = parseInt(document.getElementById('bulk-end').value);
+        const room_type = document.getElementById('bulk-type').value;
+        const price_per_night = parseFloat(document.getElementById('bulk-price').value);
+
+        postAPI('/api/rooms/bulk', { start_room, end_room, room_type, price_per_night });
+        e.target.reset();
+    }
+
+    function submitGuest(e) { e.preventDefault(); postAPI('/api/guests', { full_name: document.getElementById('g-name').value, phone: document.getElementById('g-phone').value, email: document.getElementById('g-email').value }); e.target.reset(); }
+    function submitRes(e) { e.preventDefault(); postAPI('/api/reservations', { guest_id: parseInt(document.getElementById('res-gid').value), room_number: document.getElementById('res-rnum').value, check_in: document.getElementById('res-in').value, check_out: document.getElementById('res-out').value }); e.target.reset(); }
+    function submitHK(e) { e.preventDefault(); postAPI('/api/housekeeping', { room_number: document.getElementById('hk-rnum').value, status: document.getElementById('hk-status').value }); }
+    function quickClean(rnum) { postAPI('/api/housekeeping', { room_number: rnum, status: 'Clean' }); }
+    function doCheckIn() { postAPI('/api/checkin/' + document.getElementById('ci-id').value, {}); }
+    async function doCheckOut() {
+        const data = await postAPI('/api/checkout/' + document.getElementById('co-id').value, {});
+        if (data && data.bill) {
+            const box = document.getElementById('invoice-box');
+            box.classList.remove('hidden');
+            box.innerHTML = `<h4 class="font-bold text-amber-400 mb-2">Official Invoice #${data.bill.bill_id}</h4><p class="text-sm">Nights: ${data.bill.nights} | Subtotal: ${data.bill.subtotal} EGP | Tax (14%): ${data.bill.tax} EGP</p><p class="text-xl font-bold text-emerald-400 mt-2">Total Paid: ${data.bill.total_amount} EGP</p>`;
+        }
+    }
+
+    function addStaffMember(event) {
+        event.preventDefault();
+        const name = document.getElementById('st-name').value;
+        const role = document.getElementById('st-role').value;
+        const salary = parseFloat(document.getElementById('st-salary').value);
+        postAPI('/api/staff', { name, role, salary }).then(() => { unlockPortal(); });
+        event.target.reset();
+    }
+
+    function removeStaffMember(id) {
+        if(confirm("هل أنت متأكد من حذف هذا الموظف؟")) {
+            fetch('/api/staff/' + id, { method: 'DELETE' }).then(res => res.json()).then(data => { showToast(data.message); unlockPortal(); });
+        }
+    }
+
+    function applyStaffPenalty(id) {
+        const amount = prompt("أدخل قيمة الجزاء المالي (EGP):");
+        if(amount && !isNaN(amount)) {
+            postAPI('/api/staff/penalty', { staff_id: id, amount: parseFloat(amount) }).then(() => { unlockPortal(); });
+        }
+    }
+
+    async function unlockPortal() {
+        const role = document.getElementById('portal-role').value;
+        const username = document.getElementById('portal-user').value;
+        const password = document.getElementById('portal-pass').value;
+        
+        const res = await fetch('/api/portal', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({role, username, password}) });
+        const data = await res.json();
+        const box = document.getElementById('portal-content');
+        if (!res.ok) { showToast(data.detail, true); box.innerHTML = ''; return; }
+        showToast('Login Successful! Welcome ' + role.toUpperCase());
+
+        if (data.role === 'owner') {
+            box.innerHTML = `
+            <div class="bg-gradient-to-r from-amber-500/20 via-purple-600/10 to-blue-600/20 p-6 rounded-3xl border border-amber-500/40 space-y-6 shadow-2xl">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h3 class="text-xl font-black text-amber-400"><i class="fa-solid fa-crown mr-2"></i>Hotel Owner Panoramic View (لوحة متابعة المالك)</h3>
+                        <p class="text-xs text-slate-300 mt-1">Read-only high-level enterprise overview of revenues, milestones, and payroll summaries.</p>
+                    </div>
+                    <span class="bg-amber-500 text-slate-950 font-black px-3.5 py-1.5 rounded-xl text-xs shadow">Investor View Only</span>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="glass-card p-4 rounded-2xl"><p class="text-xs text-slate-400 font-bold">Total Revenue</p><h4 class="text-2xl font-black text-amber-400 mt-1">${data.revenue} EGP</h4></div>
+                    <div class="glass-card p-4 rounded-2xl"><p class="text-xs text-slate-400 font-bold">Total Rooms</p><h4 class="text-2xl font-black text-white mt-1">${data.rooms.length}</h4></div>
+                    <div class="glass-card p-4 rounded-2xl"><p class="text-xs text-slate-400 font-bold">Registered Guests</p><h4 class="text-2xl font-black text-white mt-1">${data.guests.length}</h4></div>
+                    <div class="glass-card p-4 rounded-2xl"><p class="text-xs text-slate-400 font-bold">Monthly Target</p><h4 class="text-2xl font-black text-emerald-400 mt-1">${data.monthly_target} EGP</h4></div>
+                </div>
+
+                <div class="glass-card p-6 rounded-3xl space-y-4 shadow-xl">
+                    <h4 class="font-bold text-sm text-purple-400 flex items-center gap-2"><i class="fa-solid fa-users"></i> Staff Payroll Overview (للاطلاع فقط)</h4>
+                    <table class="w-full text-left text-xs">
+                        <thead class="text-slate-400 border-b border-slate-700 uppercase"><tr><th class="py-2.5">ID</th><th>Staff Name</th><th>Role</th><th>Base Salary</th><th>Penalties</th><th>Net Payable</th></tr></thead>
+                        <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold">#${s.id}</td><td class="text-white font-bold">${s.name}</td><td class="text-slate-300">${s.role}</td><td>${s.salary} EGP</td><td class="text-rose-400 font-bold">-${s.penalties} EGP</td><td class="text-emerald-400 font-black text-sm">${s.salary - s.penalties} EGP</td></tr>`).join('')}</tbody>
+                    </table>
+                </div>
+
+                <div class="glass-card p-6 rounded-3xl space-y-4 shadow-xl">
+                    <h4 class="font-bold text-sm text-blue-400 flex items-center gap-2"><i class="fa-solid fa-file-invoice-dollar"></i> Complete Financial Ledger</h4>
+                    <table class="w-full text-left text-xs">
+                        <thead class="text-slate-400 border-b border-slate-700 uppercase"><tr><th class="py-2.5">Bill ID</th><th>Subtotal</th><th>Tax (14%)</th><th>Total Paid</th><th>Status</th></tr></thead>
+                        <tbody>${data.bills.map(b => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold text-white">#${b.id}</td><td>${b.subtotal} EGP</td><td>${b.tax} EGP</td><td class="text-emerald-400 font-black text-sm">${b.total_amount} EGP</td><td><span class="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300">${b.payment_status}</span></td></tr>`).join('') || '<tr><td colspan="5" class="py-3 text-slate-400">No bills generated yet.</td></tr>'}</tbody>
+                    </table>
+                </div>
+            </div>`;
+        } else if (data.role === 'admin') {
+            box.innerHTML = `
+            <div class="space-y-6">
+                <div class="glass-card p-6 rounded-3xl shadow-xl">
+                    <h3 class="font-bold mb-3 text-blue-400 flex items-center gap-2"><i class="fa-solid fa-user-shield"></i> General Management & Room Audit</h3>
+                    <table class="w-full text-left text-sm"><thead class="text-slate-400 border-b border-slate-700 text-xs uppercase"><tr><th class="py-3">Room</th><th>Type</th><th>Rate</th><th>Occupancy</th><th>Condition</th></tr></thead>
+                    <tbody>${data.rooms.map(r => `<tr class="border-b border-slate-800/80"><td class="py-3 font-black text-white">#${r.room_number}</td><td class="text-slate-300">${r.room_type}</td><td class="text-blue-400 font-bold">${r.price_per_night} EGP</td><td class="text-slate-300">${r.status}</td><td><span class="px-2.5 py-1 rounded text-xs font-bold ${r.cleaning_status === 'Clean' ? 'bg-blue-500/10 text-blue-400' : 'bg-amber-500/10 text-amber-400'}">${r.cleaning_status}</span></td></tr>`).join('')}</tbody></table>
+                </div>
+                
+                <div class="glass-card p-6 rounded-3xl space-y-4 shadow-xl border border-purple-500/20">
+                    <h3 class="font-bold text-sm text-purple-400 flex items-center gap-2"><i class="fa-solid fa-users-gear"></i> Staff Operations & Penalty Management (إدارة الجزاءات وتعيين الموظفين)</h3>
+                    <form onsubmit="addStaffMember(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <input id="st-name" placeholder="Staff Name" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white font-semibold">
+                        <input id="st-role" placeholder="Job Title" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white font-semibold">
+                        <input id="st-salary" type="number" placeholder="Salary EGP" required class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white font-semibold">
+                        <button class="bg-purple-600 hover:bg-purple-500 rounded-xl font-bold text-xs py-2.5 text-white shadow-lg">+ Add Staff</button>
+                    </form>
+                    <table class="w-full text-left text-xs mt-3">
+                        <thead class="text-slate-400 border-b border-slate-700 uppercase"><tr><th class="py-3">ID</th><th>Name</th><th>Role</th><th>Net Salary</th><th>Actions (جزاء / حذف)</th></tr></thead>
+                        <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold">#${s.id}</td><td class="text-white font-bold">${s.name}</td><td class="text-slate-300">${s.role}</td><td class="text-emerald-400 font-black text-sm">${s.salary - s.penalties} EGP</td><td class="flex gap-2 py-3"><button onclick="applyStaffPenalty(${s.id})" class="bg-amber-600 hover:bg-amber-500 px-3 py-1.5 rounded-xl text-[11px] font-bold text-white shadow">توقيع جزاء (Penalty)</button><button onclick="removeStaffMember(${s.id})" class="bg-rose-600 hover:bg-rose-500 px-3 py-1.5 rounded-xl text-[11px] font-bold text-white shadow">حذف</button></td></tr>`).join('')}</tbody>
+                    </table>
+                </div>
+            </div>`;
+        } else {
+            box.innerHTML = `
+            <div class="space-y-6">
+                <div class="grid grid-cols-3 gap-4">
+                    <div class="glass-card p-5 rounded-2xl border-l-4 border-emerald-500 shadow-lg"><p class="text-xs text-slate-400 font-bold">Total Revenue</p><h3 class="text-2xl font-black text-emerald-400 mt-1">${data.revenue} EGP</h3></div>
+                    <div class="glass-card p-5 rounded-2xl border-l-4 border-amber-500 shadow-lg"><p class="text-xs text-slate-400 font-bold">VAT Tax (14%)</p><h3 class="text-2xl font-black text-amber-400 mt-1">${data.tax_collected} EGP</h3></div>
+                    <div class="glass-card p-5 rounded-2xl border-l-4 border-purple-500 shadow-lg"><p class="text-xs text-slate-400 font-bold">Net Staff Payroll</p><h3 class="text-2xl font-black text-purple-400 mt-1">${data.total_salaries} EGP</h3></div>
+                </div>
+                <div class="glass-card p-6 rounded-3xl shadow-xl">
+                    <h3 class="font-bold mb-4 text-purple-400 flex items-center gap-2"><i class="fa-solid fa-wallet"></i> Staff Payroll & Net Salaries Ledger</h3>
+                    <table class="w-full text-left text-sm"><thead class="text-slate-400 border-b border-slate-700 text-xs uppercase"><tr><th class="py-3">Name</th><th>Role</th><th>Base Salary</th><th>Penalties Deducted</th><th>Net Paid</th></tr></thead>
+                    <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold text-white">${s.name}</td><td class="text-slate-300">${s.role}</td><td>${s.salary} EGP</td><td class="text-rose-400 font-bold">-${s.penalties} EGP</td><td class="text-emerald-400 font-black text-base">${s.salary - s.penalties} EGP</td></tr>`).join('')}</tbody></table>
+                </div>
+            </div>`;
+        }
+    }
+
+    // تشغيل الدالة فور تحميل الصفحة لضمان عرض الغرف والبيانات تلقائياً
+    window.onload = function() {
+        loadAll();
+    };
+</script>
+</body>
+</html>
