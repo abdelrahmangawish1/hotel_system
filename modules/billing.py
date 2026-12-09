@@ -4,6 +4,21 @@ from database import get_connection
 from exceptions import InvalidReservationError
 
 
+def get_all_bills() -> list:
+  conn = get_connection()
+  bills = conn.execute(
+      """
+        SELECT b.*, r.room_number, g.full_name
+        FROM billing b
+        JOIN reservations r ON b.reservation_id = r.id
+        JOIN guests g ON r.guest_id = g.id
+        ORDER BY b.id DESC
+        """
+  ).fetchall()
+  conn.close()
+  return [dict(bill) for bill in bills]
+
+
 def generate_bill(reservation_id: int) -> dict:
   conn = get_connection()
   cursor = conn.cursor()

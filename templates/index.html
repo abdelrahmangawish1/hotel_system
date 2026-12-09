@@ -39,25 +39,25 @@
             </div>
 
             <nav class="space-y-1.5" id="nav-menu">
-                <button onclick="switchTab('dashboard')" class="tab-btn active w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition">
+                <button onclick="switchTab('dashboard', this)" class="tab-btn active w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition">
                     <i class="fa-solid fa-chart-pie w-5 text-blue-400"></i> <span data-i18n="dash">Dashboard</span>
                 </button>
-                <button onclick="switchTab('rooms')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                <button onclick="switchTab('rooms', this)" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
                     <i class="fa-solid fa-bed w-5 text-indigo-400"></i> <span data-i18n="rooms">Rooms & Grid</span>
                 </button>
-                <button onclick="switchTab('guests')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                <button onclick="switchTab('guests', this)" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
                     <i class="fa-solid fa-users w-5 text-emerald-400"></i> <span data-i18n="guests">Guests</span>
                 </button>
-                <button onclick="switchTab('reservations')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                <button onclick="switchTab('reservations', this)" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
                     <i class="fa-solid fa-calendar-check w-5 text-purple-400"></i> <span data-i18n="res">Reservations</span>
                 </button>
-                <button onclick="switchTab('frontdesk')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                <button onclick="switchTab('frontdesk', this)" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
                     <i class="fa-solid fa-key w-5 text-amber-400"></i> <span data-i18n="desk">Check-In / Out</span>
                 </button>
-                <button onclick="switchTab('housekeeping')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
+                <button onclick="switchTab('housekeeping', this)" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800/50 transition">
                     <i class="fa-solid fa-broom w-5 text-teal-400"></i> <span data-i18n="hk">Housekeeping</span>
                 </button>
-                <button onclick="switchTab('portals')" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-amber-400 hover:bg-slate-800/50 transition mt-4 border border-amber-500/30 bg-amber-500/5">
+                <button onclick="switchTab('portals', this)" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-amber-400 hover:bg-slate-800/50 transition mt-4 border border-amber-500/30 bg-amber-500/5">
                     <i class="fa-solid fa-shield-halved w-5 text-amber-400"></i> <span data-i18n="portal">Executive Portals</span>
                 </button>
             </nav>
@@ -98,7 +98,7 @@
                     </div>
                     <span>Attention Required: <span id="urgent-count" class="underline font-black">0</span> rooms require urgent housekeeping attention!</span>
                 </div>
-                <button onclick="switchTab('housekeeping')" class="bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg transition">Resolve Now</button>
+                <button onclick="switchTab('housekeeping', document.querySelector('#nav-menu button[onclick*=housekeeping]'))" class="bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg transition">Resolve Now</button>
             </div>
 
             <!-- Metrics Cards & Occupancy Progress -->
@@ -376,30 +376,52 @@
         const username = document.getElementById('cp-user').value;
         const old_password = document.getElementById('cp-old').value;
         const new_password = document.getElementById('cp-new').value;
-        const res = await fetch('/api/change-password', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username, old_password, new_password }) });
-        const data = await res.json();
-        if (!res.ok) { showToast(data.detail, true); } else { showToast(data.message); document.getElementById('pwd-form-box').classList.add('hidden'); }
+        const data = await apiRequest('/api/change-password', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username, old_password, new_password }) });
+        if (data) { showToast(data.message); document.getElementById('pwd-form-box').classList.add('hidden'); }
     }
 
     function showToast(msg, isErr = false) {
         const t = document.getElementById('toast');
-        t.textContent = msg;
+        t.textContent = msg || (isErr ? 'Something went wrong.' : 'Done.');
         t.className = `fixed top-5 right-5 z-50 px-5 py-3 rounded-2xl shadow-2xl text-sm font-bold ${isErr ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'} border border-white/10`;
         t.classList.remove('hidden');
         setTimeout(() => t.classList.add('hidden'), 3500);
     }
 
-    function switchTab(tab) {
+    function escapeHTML(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[char]);
+    }
+
+    async function apiRequest(url, options = {}) {
+        try {
+            const response = await fetch(url, options);
+            const data = await response.json();
+            if (!response.ok) {
+                const detail = Array.isArray(data.detail)
+                    ? data.detail.map(error => error.msg).join(', ')
+                    : data.detail;
+                throw new Error(detail || 'Request failed.');
+            }
+            return data;
+        } catch (error) {
+            showToast(error.message || 'Unable to reach the hotel server.', true);
+            return null;
+        }
+    }
+
+    function switchTab(tab, button) {
         document.querySelectorAll('.tab-sec').forEach(s => s.classList.add('hidden'));
         document.getElementById('sec-' + tab).classList.remove('hidden');
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        event.currentTarget.classList.add('active');
+        button.classList.add('active');
         loadAll();
     }
 
     async function loadAll() {
-        const res = await fetch('/api/overview');
-        const data = await res.json();
+        const data = await apiRequest('/api/overview');
+        if (!data) return;
         globalTarget = data.monthly_target;
 
         document.getElementById('stat-total').textContent = data.occupancy.total_rooms;
@@ -426,7 +448,9 @@
         } else { urgentBanner.classList.add('hidden'); }
 
         const revVal = data.revenue;
-        const targetPercent = Math.min(Math.round((revVal / globalTarget) * 100), 100);
+        const targetPercent = globalTarget > 0
+            ? Math.min(Math.round((revVal / globalTarget) * 100), 100)
+            : 0;
         document.getElementById('display-target-goal').textContent = globalTarget.toLocaleString() + ' EGP';
         document.getElementById('target-achieved-val').textContent = revVal.toLocaleString() + ' EGP';
         document.getElementById('target-progress-bar').style.width = targetPercent + '%';
@@ -437,31 +461,41 @@
         // رسم كروت الغرف في الشبكة بضمان كامل
         const roomsGrid = document.getElementById('rooms-grid');
         if (roomsGrid) {
-            roomsGrid.innerHTML = data.rooms.map(r => {
+            roomsGrid.innerHTML = data.rooms.length ? data.rooms.map(r => {
                 const isClean = r.cleaning_status === 'Clean';
                 const isAvail = r.status === 'Available';
                 return `<div class="glass-card p-5 rounded-3xl border ${isAvail ? 'border-slate-700/60' : 'border-rose-500/40'} flex flex-col justify-between shadow-xl">
                     <div class="flex justify-between items-start">
                         <div>
-                            <span class="text-[10px] text-slate-400 uppercase font-black tracking-wider">${r.room_type}</span>
-                            <h4 class="text-2xl font-black text-white mt-0.5">Room ${r.room_number}</h4>
+                            <span class="text-[10px] text-slate-400 uppercase font-black tracking-wider">${escapeHTML(r.room_type)}</span>
+                            <h4 class="text-2xl font-black text-white mt-0.5">Room ${escapeHTML(r.room_number)}</h4>
                         </div>
-                        <span class="px-2.5 py-1 rounded-full text-[10px] font-black ${isAvail ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'}">${r.status}</span>
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-black ${isAvail ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'}">${escapeHTML(r.status)}</span>
                     </div>
                     <div class="mt-5 pt-3 border-t border-slate-800/80 flex justify-between items-center text-sm">
-                        <span class="font-black text-blue-400 text-sm">${r.price_per_night} EGP<span class="text-[10px] text-slate-400">/night</span></span>
-                        <span class="px-2.5 py-1 rounded-xl text-xs font-bold ${isClean ? 'bg-blue-500/10 text-blue-300 border border-blue-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}">${r.cleaning_status}</span>
+                        <span class="font-black text-blue-400 text-sm">${Number(r.price_per_night).toLocaleString()} EGP<span class="text-[10px] text-slate-400">/night</span></span>
+                        <span class="px-2.5 py-1 rounded-xl text-xs font-bold ${isClean ? 'bg-blue-500/10 text-blue-300 border border-blue-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}">${escapeHTML(r.cleaning_status)}</span>
                     </div>
                 </div>`;
-            }).join('');
+            }).join('') : '<p class="text-slate-400 text-sm">No rooms have been added yet.</p>';
         }
 
-        document.getElementById('guests-table').innerHTML = data.guests.map(g => `<tr class="hover:bg-slate-800/40 transition"><td class="p-4 font-bold text-blue-400">#${g.id}</td><td class="p-4 text-white font-bold">${g.full_name}</td><td class="p-4 text-slate-300">${g.phone}</td><td class="p-4 text-slate-400">${g.email}</td><td class="p-4 font-bold text-amber-400"><i class="fa-solid fa-door-open mr-1"></i>${g.room_number}</td></tr>`).join('');
-        document.getElementById('res-table').innerHTML = data.reservations.map(r => `<tr class="hover:bg-slate-800/40 transition"><td class="p-4 font-bold text-white">#${r.id}</td><td class="p-4 text-white font-bold">${r.full_name}</td><td class="p-4 font-bold text-blue-400">${r.room_number}</td><td class="p-4 text-slate-300">${r.check_in_date}</td><td class="p-4 text-slate-300">${r.check_out_date}</td><td class="p-4"><span class="px-3 py-1 rounded-full text-xs font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">${r.status}</span></td></tr>`).join('');
-        document.getElementById('dirty-grid').innerHTML = data.dirty_rooms.length ? data.dirty_rooms.map(r => `<div class="glass-card p-4 rounded-2xl border border-amber-500/30 flex justify-between items-center shadow-lg"><div><h4 class="font-black text-white">Room ${r.room_number}</h4><p class="text-xs text-amber-400 font-semibold">${r.cleaning_status}</p></div><button onclick="quickClean('${r.room_number}')" class="bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-md transition">Mark Clean</button></div>`).join('') : '<p class="text-slate-400 text-sm font-medium">All rooms are spotless and ready!</p>';
+        document.getElementById('guests-table').innerHTML = data.guests.length
+            ? data.guests.map(g => `<tr class="hover:bg-slate-800/40 transition"><td class="p-4 font-bold text-blue-400">#${g.id}</td><td class="p-4 text-white font-bold">${escapeHTML(g.full_name)}</td><td class="p-4 text-slate-300">${escapeHTML(g.phone)}</td><td class="p-4 text-slate-400">${escapeHTML(g.email)}</td><td class="p-4 font-bold text-amber-400"><i class="fa-solid fa-door-open mr-1"></i>${escapeHTML(g.room_number)}</td></tr>`).join('')
+            : '<tr><td colspan="5" class="p-4 text-slate-400">No guests registered yet.</td></tr>';
+        document.getElementById('res-table').innerHTML = data.reservations.length
+            ? data.reservations.map(r => `<tr class="hover:bg-slate-800/40 transition"><td class="p-4 font-bold text-white">#${r.id}</td><td class="p-4 text-white font-bold">${escapeHTML(r.full_name)}</td><td class="p-4 font-bold text-blue-400">${escapeHTML(r.room_number)}</td><td class="p-4 text-slate-300">${escapeHTML(r.check_in_date)}</td><td class="p-4 text-slate-300">${escapeHTML(r.check_out_date)}</td><td class="p-4"><span class="px-3 py-1 rounded-full text-xs font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">${escapeHTML(r.status)}</span></td></tr>`).join('')
+            : '<tr><td colspan="6" class="p-4 text-slate-400">No reservations recorded yet.</td></tr>';
+        document.getElementById('dirty-grid').innerHTML = data.dirty_rooms.length
+            ? data.dirty_rooms.map(r => `<div class="glass-card p-4 rounded-2xl border border-amber-500/30 flex justify-between items-center shadow-lg"><div><h4 class="font-black text-white">Room ${escapeHTML(r.room_number)}</h4><p class="text-xs text-amber-400 font-semibold">${escapeHTML(r.cleaning_status)}</p></div><button type="button" data-room="${escapeHTML(r.room_number)}" class="quick-clean bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-md transition">Mark Clean</button></div>`).join('')
+            : '<p class="text-slate-400 text-sm font-medium">All rooms are spotless and ready!</p>';
+        document.querySelectorAll('.quick-clean').forEach(button => {
+            button.addEventListener('click', () => quickClean(button.dataset.room));
+        });
     }
 
     function renderAnalyticsChart(total, occupied, available, revenue) {
+        if (!window.Chart) return;
         const ctx = document.getElementById('analyticsChart').getContext('2d');
         if (myChart) myChart.destroy();
         myChart = new Chart(ctx, { 
@@ -490,40 +524,53 @@
 
     async function saveCustomTarget() {
         const val = parseFloat(document.getElementById('custom-target-input').value);
-        if(!val || isNaN(val)) { showToast('Please enter a valid target amount!', true); return; }
-        const res = await fetch('/api/target', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ target: val }) });
-        const data = await res.json();
-        showToast(data.message);
-        loadAll();
+        if(!Number.isFinite(val) || val <= 0) { showToast('Please enter a target greater than zero.', true); return; }
+        const data = await apiRequest('/api/target', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ target: val }) });
+        if (data) { showToast(data.message); loadAll(); }
     }
 
-    function exportReportCSV() { showToast('Enterprise Financial & Operational Report exported successfully as CSV!'); }
+    async function exportReportCSV() {
+        try {
+            const response = await fetch('/api/reports/export.csv');
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.detail || 'Report export failed.');
+            }
+            const blob = await response.blob();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'hotel-report.csv';
+            link.click();
+            URL.revokeObjectURL(link.href);
+            showToast('Report downloaded successfully.');
+        } catch (error) {
+            showToast(error.message || 'Unable to export report.', true);
+        }
+    }
 
     async function postAPI(url, body, method='POST') {
-        const res = await fetch(url, { method: method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
-        const data = await res.json();
-        if (!res.ok) { showToast(data.detail || 'Error', true); return null; }
+        const data = await apiRequest(url, { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+        if (!data) return null;
         showToast(data.message || 'Success!');
         loadAll();
         return data;
     }
 
-    function submitRoom(e) { e.preventDefault(); postAPI('/api/rooms', { room_number: document.getElementById('r-num').value, room_type: document.getElementById('r-type').value, price_per_night: parseFloat(document.getElementById('r-price').value) }); e.target.reset(); }
+    async function submitRoom(e) { e.preventDefault(); if (await postAPI('/api/rooms', { room_number: document.getElementById('r-num').value, room_type: document.getElementById('r-type').value, price_per_night: parseFloat(document.getElementById('r-price').value) })) e.target.reset(); }
     
-    function submitBulkRooms(e) {
+    async function submitBulkRooms(e) {
         e.preventDefault();
         const start_room = parseInt(document.getElementById('bulk-start').value);
         const end_room = parseInt(document.getElementById('bulk-end').value);
         const room_type = document.getElementById('bulk-type').value;
         const price_per_night = parseFloat(document.getElementById('bulk-price').value);
 
-        postAPI('/api/rooms/bulk', { start_room, end_room, room_type, price_per_night });
-        e.target.reset();
+        if (await postAPI('/api/rooms/bulk', { start_room, end_room, room_type, price_per_night })) e.target.reset();
     }
 
-    function submitGuest(e) { e.preventDefault(); postAPI('/api/guests', { full_name: document.getElementById('g-name').value, phone: document.getElementById('g-phone').value, email: document.getElementById('g-email').value }); e.target.reset(); }
-    function submitRes(e) { e.preventDefault(); postAPI('/api/reservations', { guest_id: parseInt(document.getElementById('res-gid').value), room_number: document.getElementById('res-rnum').value, check_in: document.getElementById('res-in').value, check_out: document.getElementById('res-out').value }); e.target.reset(); }
-    function submitHK(e) { e.preventDefault(); postAPI('/api/housekeeping', { room_number: document.getElementById('hk-rnum').value, status: document.getElementById('hk-status').value }); }
+    async function submitGuest(e) { e.preventDefault(); if (await postAPI('/api/guests', { full_name: document.getElementById('g-name').value, phone: document.getElementById('g-phone').value, email: document.getElementById('g-email').value })) e.target.reset(); }
+    async function submitRes(e) { e.preventDefault(); if (await postAPI('/api/reservations', { guest_id: parseInt(document.getElementById('res-gid').value), room_number: document.getElementById('res-rnum').value, check_in: document.getElementById('res-in').value, check_out: document.getElementById('res-out').value })) e.target.reset(); }
+    async function submitHK(e) { e.preventDefault(); if (await postAPI('/api/housekeeping', { room_number: document.getElementById('hk-rnum').value, status: document.getElementById('hk-status').value })) e.target.reset(); }
     function quickClean(rnum) { postAPI('/api/housekeeping', { room_number: rnum, status: 'Clean' }); }
     function doCheckIn() { postAPI('/api/checkin/' + document.getElementById('ci-id').value, {}); }
     async function doCheckOut() {
@@ -531,7 +578,7 @@
         if (data && data.bill) {
             const box = document.getElementById('invoice-box');
             box.classList.remove('hidden');
-            box.innerHTML = `<h4 class="font-bold text-amber-400 mb-2">Official Invoice #${data.bill.bill_id}</h4><p class="text-sm">Nights: ${data.bill.nights} | Subtotal: ${data.bill.subtotal} EGP | Tax (14%): ${data.bill.tax} EGP</p><p class="text-xl font-bold text-emerald-400 mt-2">Total Paid: ${data.bill.total_amount} EGP</p>`;
+            box.innerHTML = `<h4 class="font-bold text-amber-400 mb-2">Official Invoice #${escapeHTML(data.bill.bill_id)}</h4><p class="text-sm">Nights: ${escapeHTML(data.bill.nights)} | Subtotal: ${Number(data.bill.subtotal).toLocaleString()} EGP | Tax (14%): ${Number(data.bill.tax).toLocaleString()} EGP</p><p class="text-xl font-bold text-emerald-400 mt-2">Total Paid: ${Number(data.bill.total_amount).toLocaleString()} EGP</p>`;
         }
     }
 
@@ -540,20 +587,21 @@
         const name = document.getElementById('st-name').value;
         const role = document.getElementById('st-role').value;
         const salary = parseFloat(document.getElementById('st-salary').value);
-        postAPI('/api/staff', { name, role, salary }).then(() => { unlockPortal(); });
-        event.target.reset();
+        postAPI('/api/staff', { name, role, salary }).then(data => { if (data) { event.target.reset(); unlockPortal(); } });
     }
 
-    function removeStaffMember(id) {
+    async function removeStaffMember(id) {
         if(confirm("هل أنت متأكد من حذف هذا الموظف؟")) {
-            fetch('/api/staff/' + id, { method: 'DELETE' }).then(res => res.json()).then(data => { showToast(data.message); unlockPortal(); });
+            const data = await apiRequest('/api/staff/' + id, { method: 'DELETE' });
+            if (data) { showToast(data.message); unlockPortal(); }
         }
     }
 
-    function applyStaffPenalty(id) {
+    async function applyStaffPenalty(id) {
         const amount = prompt("أدخل قيمة الجزاء المالي (EGP):");
-        if(amount && !isNaN(amount)) {
-            postAPI('/api/staff/penalty', { staff_id: id, amount: parseFloat(amount) }).then(() => { unlockPortal(); });
+        if(amount && Number.isFinite(Number(amount)) && Number(amount) > 0) {
+            const data = await postAPI('/api/staff/penalty', { staff_id: id, amount: Number(amount) });
+            if (data) unlockPortal();
         }
     }
 
@@ -562,10 +610,9 @@
         const username = document.getElementById('portal-user').value;
         const password = document.getElementById('portal-pass').value;
         
-        const res = await fetch('/api/portal', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({role, username, password}) });
-        const data = await res.json();
+        const data = await apiRequest('/api/portal', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({role, username, password}) });
         const box = document.getElementById('portal-content');
-        if (!res.ok) { showToast(data.detail, true); box.innerHTML = ''; return; }
+        if (!data) { box.innerHTML = ''; return; }
         showToast('Login Successful! Welcome ' + role.toUpperCase());
 
         if (data.role === 'owner') {
@@ -590,7 +637,7 @@
                     <h4 class="font-bold text-sm text-purple-400 flex items-center gap-2"><i class="fa-solid fa-users"></i> Staff Payroll Overview (للاطلاع فقط)</h4>
                     <table class="w-full text-left text-xs">
                         <thead class="text-slate-400 border-b border-slate-700 uppercase"><tr><th class="py-2.5">ID</th><th>Staff Name</th><th>Role</th><th>Base Salary</th><th>Penalties</th><th>Net Payable</th></tr></thead>
-                        <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold">#${s.id}</td><td class="text-white font-bold">${s.name}</td><td class="text-slate-300">${s.role}</td><td>${s.salary} EGP</td><td class="text-rose-400 font-bold">-${s.penalties} EGP</td><td class="text-emerald-400 font-black text-sm">${s.salary - s.penalties} EGP</td></tr>`).join('')}</tbody>
+                        <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold">#${s.id}</td><td class="text-white font-bold">${escapeHTML(s.name)}</td><td class="text-slate-300">${escapeHTML(s.role)}</td><td>${Number(s.salary).toLocaleString()} EGP</td><td class="text-rose-400 font-bold">-${Number(s.penalties).toLocaleString()} EGP</td><td class="text-emerald-400 font-black text-sm">${Number(s.salary - s.penalties).toLocaleString()} EGP</td></tr>`).join('') || '<tr><td colspan="6" class="py-3 text-slate-400">No staff members recorded.</td></tr>'}</tbody>
                     </table>
                 </div>
 
@@ -598,7 +645,7 @@
                     <h4 class="font-bold text-sm text-blue-400 flex items-center gap-2"><i class="fa-solid fa-file-invoice-dollar"></i> Complete Financial Ledger</h4>
                     <table class="w-full text-left text-xs">
                         <thead class="text-slate-400 border-b border-slate-700 uppercase"><tr><th class="py-2.5">Bill ID</th><th>Subtotal</th><th>Tax (14%)</th><th>Total Paid</th><th>Status</th></tr></thead>
-                        <tbody>${data.bills.map(b => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold text-white">#${b.id}</td><td>${b.subtotal} EGP</td><td>${b.tax} EGP</td><td class="text-emerald-400 font-black text-sm">${b.total_amount} EGP</td><td><span class="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300">${b.payment_status}</span></td></tr>`).join('') || '<tr><td colspan="5" class="py-3 text-slate-400">No bills generated yet.</td></tr>'}</tbody>
+                        <tbody>${data.bills.map(b => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold text-white">#${b.id}</td><td>${Number(b.subtotal).toLocaleString()} EGP</td><td>${Number(b.tax).toLocaleString()} EGP</td><td class="text-emerald-400 font-black text-sm">${Number(b.total_amount).toLocaleString()} EGP</td><td><span class="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300">${escapeHTML(b.payment_status)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="py-3 text-slate-400">No bills generated yet.</td></tr>'}</tbody>
                     </table>
                 </div>
             </div>`;
@@ -608,7 +655,7 @@
                 <div class="glass-card p-6 rounded-3xl shadow-xl">
                     <h3 class="font-bold mb-3 text-blue-400 flex items-center gap-2"><i class="fa-solid fa-user-shield"></i> General Management & Room Audit</h3>
                     <table class="w-full text-left text-sm"><thead class="text-slate-400 border-b border-slate-700 text-xs uppercase"><tr><th class="py-3">Room</th><th>Type</th><th>Rate</th><th>Occupancy</th><th>Condition</th></tr></thead>
-                    <tbody>${data.rooms.map(r => `<tr class="border-b border-slate-800/80"><td class="py-3 font-black text-white">#${r.room_number}</td><td class="text-slate-300">${r.room_type}</td><td class="text-blue-400 font-bold">${r.price_per_night} EGP</td><td class="text-slate-300">${r.status}</td><td><span class="px-2.5 py-1 rounded text-xs font-bold ${r.cleaning_status === 'Clean' ? 'bg-blue-500/10 text-blue-400' : 'bg-amber-500/10 text-amber-400'}">${r.cleaning_status}</span></td></tr>`).join('')}</tbody></table>
+                    <tbody>${data.rooms.map(r => `<tr class="border-b border-slate-800/80"><td class="py-3 font-black text-white">#${escapeHTML(r.room_number)}</td><td class="text-slate-300">${escapeHTML(r.room_type)}</td><td class="text-blue-400 font-bold">${Number(r.price_per_night).toLocaleString()} EGP</td><td class="text-slate-300">${escapeHTML(r.status)}</td><td><span class="px-2.5 py-1 rounded text-xs font-bold ${r.cleaning_status === 'Clean' ? 'bg-blue-500/10 text-blue-400' : 'bg-amber-500/10 text-amber-400'}">${escapeHTML(r.cleaning_status)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="py-3 text-slate-400">No rooms recorded.</td></tr>'}</tbody></table>
                 </div>
                 
                 <div class="glass-card p-6 rounded-3xl space-y-4 shadow-xl border border-purple-500/20">
@@ -621,7 +668,7 @@
                     </form>
                     <table class="w-full text-left text-xs mt-3">
                         <thead class="text-slate-400 border-b border-slate-700 uppercase"><tr><th class="py-3">ID</th><th>Name</th><th>Role</th><th>Net Salary</th><th>Actions (جزاء / حذف)</th></tr></thead>
-                        <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold">#${s.id}</td><td class="text-white font-bold">${s.name}</td><td class="text-slate-300">${s.role}</td><td class="text-emerald-400 font-black text-sm">${s.salary - s.penalties} EGP</td><td class="flex gap-2 py-3"><button onclick="applyStaffPenalty(${s.id})" class="bg-amber-600 hover:bg-amber-500 px-3 py-1.5 rounded-xl text-[11px] font-bold text-white shadow">توقيع جزاء (Penalty)</button><button onclick="removeStaffMember(${s.id})" class="bg-rose-600 hover:bg-rose-500 px-3 py-1.5 rounded-xl text-[11px] font-bold text-white shadow">حذف</button></td></tr>`).join('')}</tbody>
+                        <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold">#${s.id}</td><td class="text-white font-bold">${escapeHTML(s.name)}</td><td class="text-slate-300">${escapeHTML(s.role)}</td><td class="text-emerald-400 font-black text-sm">${Number(s.salary - s.penalties).toLocaleString()} EGP</td><td class="flex gap-2 py-3"><button onclick="applyStaffPenalty(${s.id})" class="bg-amber-600 hover:bg-amber-500 px-3 py-1.5 rounded-xl text-[11px] font-bold text-white shadow">توقيع جزاء (Penalty)</button><button onclick="removeStaffMember(${s.id})" class="bg-rose-600 hover:bg-rose-500 px-3 py-1.5 rounded-xl text-[11px] font-bold text-white shadow">حذف</button></td></tr>`).join('') || '<tr><td colspan="5" class="py-3 text-slate-400">No staff members recorded.</td></tr>'}</tbody>
                     </table>
                 </div>
             </div>`;
@@ -636,7 +683,7 @@
                 <div class="glass-card p-6 rounded-3xl shadow-xl">
                     <h3 class="font-bold mb-4 text-purple-400 flex items-center gap-2"><i class="fa-solid fa-wallet"></i> Staff Payroll & Net Salaries Ledger</h3>
                     <table class="w-full text-left text-sm"><thead class="text-slate-400 border-b border-slate-700 text-xs uppercase"><tr><th class="py-3">Name</th><th>Role</th><th>Base Salary</th><th>Penalties Deducted</th><th>Net Paid</th></tr></thead>
-                    <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold text-white">${s.name}</td><td class="text-slate-300">${s.role}</td><td>${s.salary} EGP</td><td class="text-rose-400 font-bold">-${s.penalties} EGP</td><td class="text-emerald-400 font-black text-base">${s.salary - s.penalties} EGP</td></tr>`).join('')}</tbody></table>
+                    <tbody>${data.staff.map(s => `<tr class="border-b border-slate-800/80"><td class="py-3 font-bold text-white">${escapeHTML(s.name)}</td><td class="text-slate-300">${escapeHTML(s.role)}</td><td>${Number(s.salary).toLocaleString()} EGP</td><td class="text-rose-400 font-bold">-${Number(s.penalties).toLocaleString()} EGP</td><td class="text-emerald-400 font-black text-base">${Number(s.salary - s.penalties).toLocaleString()} EGP</td></tr>`).join('') || '<tr><td colspan="5" class="py-3 text-slate-400">No staff members recorded.</td></tr>'}</tbody></table>
                 </div>
             </div>`;
         }

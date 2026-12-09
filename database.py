@@ -1,5 +1,43 @@
+import hashlib
+import hmac
+import secrets
 import sqlite3
 from config import DB_PATH
+
+
+DEFAULT_STAFF = (
+    (1, "أحمد حامد", "Head Receptionist", 7500.0, 0.0),
+    (2, "محمود إبراهيم", "Maintenance Lead", 6000.0, 0.0),
+    (3, "سارة محمد", "Senior Accountant", 9000.0, 0.0),
+)
+DEFAULT_PORTAL_CREDENTIALS = {
+    "owner": "owner123",
+    "admin": "admin123",
+    "finance": "finance123",
+}
+PASSWORD_HASH_ITERATIONS = 200_000
+
+
+def hash_password(password: str) -> str:
+  salt = secrets.token_bytes(16)
+  digest = hashlib.pbkdf2_hmac(
+      "sha256", password.encode("utf-8"), salt, PASSWORD_HASH_ITERATIONS
+  )
+  return f"{salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+  try:
+    salt_hex, digest_hex = stored_hash.split("$", 1)
+    salt = bytes.fromhex(salt_hex)
+    expected_digest = bytes.fromhex(digest_hex)
+  except (ValueError, TypeError):
+    return False
+
+  actual_digest = hashlib.pbkdf2_hmac(
+      "sha256", password.encode("utf-8"), salt, PASSWORD_HASH_ITERATIONS
+  )
+  return hmac.compare_digest(actual_digest, expected_digest)
 
 
 def get_connection():
@@ -60,6 +98,50 @@ def init_db():
             FOREIGN KEY(reservation_id) REFERENCES reservations(id)
         )
     """)
+
+  cursor.execute("""
+        CREATE TABLE IF NOT EXISTS staff (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            salary REAL NOT NULL CHECK (salary > 0),
+            penalties REAL NOT NULL DEFAULT 0 CHECK (penalties >= 0)
+        )
+    """)
+
+  cursor.execute("""
+        CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value REAL NOT NULL
+        )
+    """)
+
+  cursor.execute("""
+        CREATE TABLE IF NOT EXISTS portal_credentials (
+            username TEXT PRIMARY KEY,
+            password_hash TEXT NOT NULL
+        )
+    """)
+
+  cursor.execute(
+      "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
+      ("monthly_target", 75000.0),
+  )
+  cursor.executemany(
+      """
+        INSERT OR IGNORE INTO staff (id, name, role, salary, penalties)
+        VALUES (?, ?, ?, ?, ?)
+      """,
+      DEFAULT_STAFF,
+  )
+  for username, password in DEFAULT_PORTAL_CREDENTIALS.items():
+    cursor.execute(
+        """
+        INSERT OR IGNORE INTO portal_credentials (username, password_hash)
+        VALUES (?, ?)
+        """,
+        (username, hash_password(password)),
+    )
 
   # Seed sample data if rooms table is empty
   cursor.execute("SELECT COUNT(*) FROM rooms")

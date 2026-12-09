@@ -1,359 +1,388 @@
-from database import get_connection, init_db
-from exceptions import HotelSystemException
+import csv
+import io
+from pathlib import Path
+
+from config import BASE_DIR
+from database import init_db
+from exceptions import (
+    HotelSystemException,
+    RoomAlreadyExistsError,
+    StaffNotFoundError,
+)
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
+from modules.billing import get_all_bills
 from modules.checkin import check_in, check_out
-from modules.guests import add_guest, get_all_guests
+from modules.guests import add_guest, get_all_guests, get_guest_directory
 from modules.housekeeping import (
     get_rooms_needing_cleaning,
     update_cleaning_status,
 )
+from modules.management import (
+    add_staff_member,
+    apply_staff_penalty,
+    authenticate_portal_user,
+    delete_staff_member,
+    get_monthly_target,
+    get_staff_members,
+    set_monthly_target,
+    update_portal_password,
+)
 from modules.reservations import create_reservation, get_all_reservations
 from modules.rooms import add_room, get_all_rooms
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from reports import get_occupancy_report, get_revenue_report
 
-app = FastAPI()
+
+app = FastAPI(title="Aurelia OS Hotel Management API")
 init_db()
-
-PORTAL_CREDENTIALS = {
-    "owner": "owner123",
-    "admin": "admin123",
-    "finance": "finance123",
-}
-
-SYSTEM_SETTINGS = {"monthly_target": 75000.0}
-
-STAFF_MEMBERS = [
-    {
-        "id": 1,
-        "name": "أحمد حامد",
-        "role": "Head Receptionist",
-        "salary": 7500,
-        "penalties": 0,
-    },
-    {
-        "id": 2,
-        "name": "محمود إبراهيم",
-        "role": "Maintenance Lead",
-        "salary": 6000,
-        "penalties": 0,
-    },
-    {
-        "id": 3,
-        "name": "سارة محمد",
-        "role": "Senior Accountant",
-        "salary": 9000,
-        "penalties": 0,
-    },
-]
 
 
 class RoomIn(BaseModel):
-  room_number: str
-  room_type: str
-  price_per_night: float
+  room_number: str = Field(min_length=1)
+  room_type: str = Field(min_length=1)
+  price_per_night: float = Field(gt=0)
 
 
-# تم زيادة الحد الأقصى هنا إلى 200 غرفة دفعة واحدة
 class BulkRoomsRequest(BaseModel):
-  start_room: int
-  end_room: int
-  room_type: str
-  price_per_night: float
+  start_room: int = Field(gt=0)
+  end_room: int = Field(gt=0)
+  room_type: str = Field(min_length=1)
+  price_per_night: float = Field(gt=0)
 
 
 class GuestIn(BaseModel):
-  full_name: str
-  phone: str
-  email: str
+  full_name: str = Field(min_length=1)
+  phone: str = Field(min_length=1)
+  email: str = Field(min_length=1)
 
 
 class ResIn(BaseModel):
-  guest_id: int
-  room_number: str
-  check_in: str
-  check_out: str
+  guest_id: int = Field(gt=0)
+  room_number: str = Field(min_length=1)
+  check_in: str = Field(min_length=1)
+  check_out: str = Field(min_length=1)
 
 
 class HKIn(BaseModel):
-  room_number: str
-  status: str
+  room_number: str = Field(min_length=1)
+  status: str = Field(min_length=1)
 
 
 class AuthIn(BaseModel):
   role: str
-  username: str
-  password: str
+  username: str = Field(min_length=1)
+  password: str = Field(min_length=1)
 
 
 class ChangePasswordIn(BaseModel):
-  username: str
-  old_password: str
-  new_password: str
+  username: str = Field(min_length=1)
+  old_password: str = Field(min_length=1)
+  new_password: str = Field(min_length=8)
 
 
 class StaffIn(BaseModel):
-  name: str
-  role: str
-  salary: float
+  name: str = Field(min_length=1)
+  role: str = Field(min_length=1)
+  salary: float = Field(gt=0)
 
 
 class PenaltyIn(BaseModel):
-  staff_id: int
-  amount: float
+  staff_id: int = Field(gt=0)
+  amount: float = Field(gt=0)
 
 
 class TargetIn(BaseModel):
-  target: float
+  target: float = Field(gt=0)
+
+
+def _bad_request(error: HotelSystemException) -> HTTPException:
+  return HTTPException(status_code=400, detail=str(error))
 
 
 @app.get("/", response_class=HTMLResponse)
 def serve_ui():
-  with open("templates/index.html", "r", encoding="utf-8") as f:
-    return f.read()
+  page = Path(BASE_DIR) / "templates" / "index.html"
+  return page.read_text(encoding="utf-8")
 
 
 @app.get("/api/overview")
+@app.get("/api/reports/overview")
 def api_overview():
-  conn = get_connection()
-  rooms = [dict(r) for r in conn.execute("SELECT * FROM rooms").fetchall()]
-  guests_raw = conn.execute("SELECT * FROM guests").fetchall()
-
-  guests = []
-  for g in guests_raw:
-    g_dict = dict(g)
-    res = conn.execute(
-        "SELECT room_number FROM reservations WHERE guest_id = ? ORDER BY id DESC"
-        " LIMIT 1",
-        (g_dict["id"],),
-    ).fetchone()
-    g_dict["room_number"] = res["room_number"] if res else "Not Assigned"
-    guests.append(g_dict)
-
-  reservations = [
-      dict(r)
-      for r in conn.execute(
-          "SELECT res.*, g.full_name FROM reservations res JOIN guests g ON"
-          " res.guest_id = g.id"
-      ).fetchall()
-  ]
-
-  conn.close()
-
   return {
       "occupancy": get_occupancy_report(),
       "revenue": get_revenue_report(),
-      "rooms": rooms,
-      "guests": guests,
-      "reservations": reservations,
+      "rooms": get_all_rooms(),
+      "guests": get_guest_directory(),
+      "reservations": get_all_reservations(),
       "dirty_rooms": get_rooms_needing_cleaning(),
-      "staff": STAFF_MEMBERS,
-      "monthly_target": SYSTEM_SETTINGS["monthly_target"],
+      "staff": get_staff_members(),
+      "monthly_target": get_monthly_target(),
   }
+
+
+@app.get("/api/rooms")
+def api_rooms():
+  return get_all_rooms()
+
+
+@app.get("/api/guests")
+def api_guests():
+  return get_guest_directory()
+
+
+@app.get("/api/reservations")
+def api_reservations():
+  return get_all_reservations()
+
+
+@app.get("/api/billing")
+def api_billing():
+  return get_all_bills()
+
+
+@app.get("/api/housekeeping/alerts")
+def api_housekeeping_alerts():
+  return get_rooms_needing_cleaning()
+
+
+@app.get("/api/reports/occupancy")
+def api_occupancy_report():
+  return get_occupancy_report()
+
+
+@app.get("/api/reports/revenue")
+def api_revenue_report():
+  return {"revenue": get_revenue_report()}
+
+
+@app.get("/api/reports/export.csv")
+def export_report_csv():
+  output = io.StringIO(newline="")
+  writer = csv.writer(output)
+  writer.writerow(["Report", "ID", "Name", "Room", "Status", "Amount"])
+  occupancy = get_occupancy_report()
+  writer.writerow(["Occupancy", "", "", "", "", occupancy["occupancy_rate"]])
+  writer.writerow(["Revenue", "", "", "", "", get_revenue_report()])
+  for room in get_all_rooms():
+    writer.writerow([
+        "Room",
+        room["room_number"],
+        room["room_type"],
+        room["room_number"],
+        f'{room["status"]} / {room["cleaning_status"]}',
+        room["price_per_night"],
+    ])
+  for bill in get_all_bills():
+    writer.writerow([
+        "Bill",
+        bill["id"],
+        bill["full_name"],
+        bill["room_number"],
+        bill["payment_status"],
+        bill["total_amount"],
+    ])
+  return Response(
+      content=output.getvalue(),
+      media_type="text/csv; charset=utf-8",
+      headers={"Content-Disposition": 'attachment; filename="hotel-report.csv"'},
+  )
 
 
 @app.post("/api/rooms")
 def api_add_room(data: RoomIn):
   try:
     add_room(data.room_number, data.room_type, data.price_per_night)
-    return {"message": f"Room {data.room_number} added successfully!"}
-  except HotelSystemException as e:
-    raise HTTPException(status_code=400, detail=str(e))
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {"message": f"Room {data.room_number.strip()} added successfully!"}
 
 
-# API لإضافة مجموعة غرف دفعة واحدة مع السماح حتى 200 غرفة
 @app.post("/api/rooms/bulk")
 def create_bulk_rooms(data: BulkRoomsRequest):
   if data.start_room > data.end_room:
     raise HTTPException(
         status_code=400,
-        detail="Start room must be less than or equal to end room",
+        detail="Start room must be less than or equal to end room.",
     )
-  if (data.end_room - data.start_room) > 200:
+  if data.end_room - data.start_room + 1 > 200:
     raise HTTPException(
-        status_code=400, detail="Cannot add more than 200 rooms at once"
+        status_code=400, detail="Cannot add more than 200 rooms at once."
     )
 
   added_count = 0
   skipped_count = 0
-
-  for r_num in range(data.start_room, data.end_room + 1):
+  for room_number in range(data.start_room, data.end_room + 1):
     try:
-      add_room(str(r_num), data.room_type, data.price_per_night)
+      add_room(str(room_number), data.room_type, data.price_per_night)
       added_count += 1
-    except Exception:
+    except RoomAlreadyExistsError:
       skipped_count += 1
+    except HotelSystemException as error:
+      raise _bad_request(error) from error
 
   return {
       "message": (
-          f"Successfully added {added_count} rooms! (Skipped {skipped_count}"
-          " existing)"
-      )
+          f"Successfully added {added_count} rooms! "
+          f"(Skipped {skipped_count} existing)"
+      ),
+      "added": added_count,
+      "skipped": skipped_count,
   }
 
 
 @app.post("/api/guests")
 def api_add_guest(data: GuestIn):
   try:
-    gid = add_guest(data.full_name, data.phone, data.email)
-    return {"message": f"Guest registered! ID: {gid}", "id": gid}
-  except HotelSystemException as e:
-    raise HTTPException(status_code=400, detail=str(e))
+    guest_id = add_guest(data.full_name, data.phone, data.email)
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {"message": f"Guest registered! ID: {guest_id}", "id": guest_id}
 
 
 @app.post("/api/reservations")
 def api_add_res(data: ResIn):
   try:
-    rid = create_reservation(
+    reservation_id = create_reservation(
         data.guest_id, data.room_number, data.check_in, data.check_out
     )
-    return {"message": f"Reservation confirmed! ID: {rid}", "id": rid}
-  except HotelSystemException as e:
-    raise HTTPException(status_code=400, detail=str(e))
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {
+      "message": f"Reservation confirmed! ID: {reservation_id}",
+      "id": reservation_id,
+  }
 
 
 @app.post("/api/checkin/{res_id}")
 def api_checkin(res_id: int):
   try:
     check_in(res_id)
-    return {"message": f"Reservation #{res_id} Checked-In!"}
-  except HotelSystemException as e:
-    raise HTTPException(status_code=400, detail=str(e))
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {"message": f"Reservation #{res_id} checked in."}
 
 
 @app.post("/api/checkout/{res_id}")
 def api_checkout(res_id: int):
   try:
     bill = check_out(res_id)
-    return {"message": "Checked-Out & Invoice Generated!", "bill": bill}
-  except HotelSystemException as e:
-    raise HTTPException(status_code=400, detail=str(e))
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {"message": "Checked out and invoice generated.", "bill": bill}
 
 
 @app.post("/api/housekeeping")
-def api_hk(data: HKIn):
+def api_housekeeping(data: HKIn):
   try:
     update_cleaning_status(data.room_number, data.status)
-    return {"message": f"Room {data.room_number} marked as {data.status}"}
-  except HotelSystemException as e:
-    raise HTTPException(status_code=400, detail=str(e))
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {
+      "message": f"Room {data.room_number.strip()} marked as {data.status}."
+  }
 
 
 @app.post("/api/target")
 def update_target(data: TargetIn):
-  SYSTEM_SETTINGS["monthly_target"] = data.target
-  return {"message": f"Monthly Target updated successfully to {data.target} EGP!"}
+  try:
+    set_monthly_target(data.target)
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {
+      "message": f"Monthly target updated successfully to {data.target:g} EGP."
+  }
 
 
 @app.post("/api/staff")
 def add_staff(data: StaffIn):
-  new_id = max([s["id"] for s in STAFF_MEMBERS], default=0) + 1
-  STAFF_MEMBERS.append({
-      "id": new_id,
-      "name": data.name,
-      "role": data.role,
-      "salary": data.salary,
-      "penalties": 0,
-  })
-  return {"message": f"Staff member '{data.name}' added successfully!"}
+  try:
+    staff_id = add_staff_member(data.name, data.role, data.salary)
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {
+      "message": f"Staff member '{data.name.strip()}' added successfully!",
+      "id": staff_id,
+  }
 
 
 @app.delete("/api/staff/{staff_id}")
 def delete_staff(staff_id: int):
-  global STAFF_MEMBERS
-  STAFF_MEMBERS = [s for s in STAFF_MEMBERS if s["id"] != staff_id]
-  return {"message": f"Staff member removed successfully!"}
+  try:
+    delete_staff_member(staff_id)
+  except HotelSystemException as error:
+    raise HTTPException(status_code=404, detail=str(error)) from error
+  return {"message": "Staff member removed successfully!"}
 
 
 @app.post("/api/staff/penalty")
 def apply_penalty(data: PenaltyIn):
-  for s in STAFF_MEMBERS:
-    if s["id"] == data.staff_id:
-      s["penalties"] += data.amount
-      return {"message": f"Penalty applied successfully to {s['name']}!"}
-  raise HTTPException(status_code=404, detail="Staff not found!")
+  try:
+    apply_staff_penalty(data.staff_id, data.amount)
+  except StaffNotFoundError as error:
+    raise HTTPException(status_code=404, detail=str(error)) from error
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  return {"message": "Penalty applied successfully."}
 
 
 @app.post("/api/change-password")
 def change_password(data: ChangePasswordIn):
-  if data.username in PORTAL_CREDENTIALS:
-    if PORTAL_CREDENTIALS[data.username] == data.old_password:
-      PORTAL_CREDENTIALS[data.username] = data.new_password
-      return {
-          "message": f"Password for '{data.username}' updated successfully!"
-      }
-    else:
-      raise HTTPException(status_code=400, detail="Current password is incorrect!")
-  raise HTTPException(status_code=404, detail="User not found!")
+  try:
+    updated = update_portal_password(
+        data.username, data.old_password, data.new_password
+    )
+  except HotelSystemException as error:
+    raise _bad_request(error) from error
+  if not updated:
+    raise HTTPException(status_code=404, detail="User not found.")
+  return {"message": f"Password for '{data.username}' updated successfully."}
 
 
 @app.post("/api/portal")
 def api_portal(auth: AuthIn):
-  if (
-      auth.username not in PORTAL_CREDENTIALS
-      or PORTAL_CREDENTIALS[auth.username] != auth.password
-  ):
-    raise HTTPException(status_code=401, detail="Invalid Username or Password!")
+  if not authenticate_portal_user(auth.username, auth.password):
+    raise HTTPException(status_code=401, detail="Invalid username or password.")
+  if auth.role != auth.username or auth.role not in {"owner", "admin", "finance"}:
+    raise HTTPException(status_code=403, detail="Role mismatch.")
 
-  conn = get_connection()
-
-  if auth.role == "owner" and auth.username == "owner":
-    rooms = [dict(r) for r in conn.execute("SELECT * FROM rooms").fetchall()]
-    guests = [dict(g) for g in conn.execute("SELECT * FROM guests").fetchall()]
-    reservations = [
-        dict(res) for res in conn.execute("SELECT * FROM reservations").fetchall()
-    ]
-    bills = [dict(b) for b in conn.execute("SELECT * FROM billing").fetchall()]
-    rev = get_revenue_report()
-    occ = get_occupancy_report()
-    conn.close()
+  if auth.role == "owner":
     return {
         "role": "owner",
-        "revenue": rev,
-        "occupancy": occ,
-        "rooms": rooms,
-        "guests": guests,
-        "reservations": reservations,
-        "bills": bills,
-        "staff": STAFF_MEMBERS,
-        "monthly_target": SYSTEM_SETTINGS["monthly_target"],
-    }
-  elif auth.role == "admin" and auth.username == "admin":
-    rooms = get_all_rooms()
-    guests = get_all_guests()
-    reservations = get_all_reservations()
-    conn.close()
-    return {
-        "role": "admin",
-        "rooms": rooms,
-        "guests": guests,
-        "reservations": reservations,
-        "staff": STAFF_MEMbergs,
-        "alerts": get_rooms_needing_cleaning(),
-        "monthly_target": SYSTEM_SETTINGS["monthly_target"],
-    }
-  elif auth.role == "finance" and auth.username == "finance":
-    bills = conn.execute(
-        "SELECT b.id AS bill_id, b.reservation_id, g.full_name, r.room_number,"
-        " b.subtotal, b.tax, b.total_amount, b.payment_status FROM billing b JOIN"
-        " reservations res ON b.reservation_id = res.id JOIN guests g ON"
-        " res.guest_id = g.id JOIN rooms r ON res.room_number = r.room_number"
-    ).fetchall()
-    conn.close()
-    rev = get_revenue_report()
-    total_salaries = sum([s["salary"] - s["penalties"] for s in STAFF_MEMBERS])
-    return {
-        "role": "finance",
-        "revenue": rev,
-        "tax_collected": round(rev * 0.14, 2),
-        "total_salaries": total_salaries,
-        "staff": STAFF_MEMBERS,
-        "bills": [dict(b) for b in bills],
+        "revenue": get_revenue_report(),
+        "occupancy": get_occupancy_report(),
+        "rooms": get_all_rooms(),
+        "guests": get_all_guests(),
+        "reservations": get_all_reservations(),
+        "bills": get_all_bills(),
+        "staff": get_staff_members(),
+        "monthly_target": get_monthly_target(),
     }
 
-  conn.close()
-  raise HTTPException(status_code=403, detail="Role mismatch!")
+  if auth.role == "admin":
+    return {
+        "role": "admin",
+        "rooms": get_all_rooms(),
+        "guests": get_all_guests(),
+        "reservations": get_all_reservations(),
+        "staff": get_staff_members(),
+        "alerts": get_rooms_needing_cleaning(),
+        "monthly_target": get_monthly_target(),
+    }
+
+  revenue = get_revenue_report()
+  staff = get_staff_members()
+  bills = get_all_bills()
+  return {
+      "role": "finance",
+      "revenue": revenue,
+      "tax_collected": round(revenue * 0.14, 2),
+      "total_salaries": sum(
+          member["salary"] - member["penalties"] for member in staff
+      ),
+      "staff": staff,
+      "bills": bills,
+  }
 
 
 if __name__ == "__main__":

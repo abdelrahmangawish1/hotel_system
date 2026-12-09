@@ -1,3 +1,4 @@
+import math
 import re
 from exceptions import ValidationError
 
@@ -16,6 +17,12 @@ def validate_phone(phone: str) -> str:
 
 
 def validate_positive_number(value: float, field_name: str = "Amount") -> float:
-  if value is None or float(value) <= 0:
+  if value is None:
     raise ValidationError(f"{field_name} must be greater than zero.")
-  return float(value)
+  try:
+    number = float(value)
+  except (TypeError, ValueError) as error:
+    raise ValidationError(f"{field_name} must be a valid number.") from error
+  if not math.isfinite(number) or number <= 0:
+    raise ValidationError(f"{field_name} must be greater than zero.")
+  return number

@@ -29,6 +29,12 @@ class GuestNotFoundError(HotelSystemException):
   pass
 
 
+class StaffNotFoundError(HotelSystemException):
+  """Raised when the requested staff member is not found."""
+
+  pass
+
+
 class InvalidReservationError(HotelSystemException):
   """Raised when the reservation is invalid or has date conflicts."""
 

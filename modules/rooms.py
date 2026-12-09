@@ -1,17 +1,21 @@
 import sqlite3
 from database import get_connection
-from exceptions import RoomAlreadyExistsError, RoomNotFoundError
+from exceptions import RoomAlreadyExistsError, RoomNotFoundError, ValidationError
 from validators import validate_positive_number
 
 
 def add_room(room_number: str, room_type: str, price_per_night: float):
+  clean_room_number = room_number.strip()
+  clean_room_type = room_type.strip()
+  if not clean_room_number or not clean_room_type:
+    raise ValidationError("Room number and room type are required.")
   price = validate_positive_number(price_per_night, "Price per night")
   conn = get_connection()
   try:
     conn.execute(
         "INSERT INTO rooms (room_number, room_type, price_per_night, status,"
         " cleaning_status) VALUES (?, ?, ?, 'Available', 'Clean')",
-        (room_number.strip(), room_type.strip(), price),
+        (clean_room_number, clean_room_type, price),
     )
     conn.commit()
   except sqlite3.IntegrityError:
